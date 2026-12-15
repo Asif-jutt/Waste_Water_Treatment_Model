@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AquaPredict | T1_NH4 soft sensor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+  <nav>
+    <a class="brand" href="#top">AquaPredict</a>
+    <div class="links">
+      <a href="#intro">Overview</a><a href="#predict">Predict</a><a href="#analysis">Analysis</a><a
+        href="#batch">Batch</a>
+      <button id="theme" type="button" aria-label="Toggle dark mode">Dark mode</button>
+    </div>
+  </nav>
+
+  <header id="top">
+    <h1>Predict ammonium in Tank 1 before the lab result arrives</h1>
+    <p>A machine learning soft sensor that estimates T1_NH4 (mg/L) from routine plant readings.</p>
+    <div class="row center"><a class="btn" href="#predict">Enter process values</a><a class="btn ghost light"
+        href="#analysis">See model analysis</a></div>
+    <p class="small" id="modelName">Loading model...</p>
+  </header>
+
+  <main>
+    <section id="intro">
+      <h2>Problem and system boundary</h2>
+      <div class="split even">
+        <div class="card">
+          <h3>The engineering problem</h3>
+          <p>Ammonium (NH4-N) is removed in the activated sludge tank by nitrification. Online analysers are expensive
+            and drift, while lab samples arrive late. This tool infers NH4 in real time from cheaper signals such as
+            flow, temperature, oxygen and process phase.</p>
+          <p id="dataInfo" class="muted"></p>
+        </div>
+        <div class="card">
+          <h3>System boundary</h3>
+          <p><b>Inside:</b> Tank 1 of the Agtrup BlueKolding plant, between inlet and outlet phases.</p>
+          <p><b>Inputs:</b> nine sensor readings plus a timestamp (hour and month are derived).</p>
+          <p><b>Output:</b> T1_NH4 in mg/L, shown beside a Ridge baseline.</p>
+          <p class="muted">Outside scope: sludge age, influent composition changes and sensor faults.</p>
+        </div>
+      </div>
+      <div class="features">
+        <div class="card">
+          <h3>Interactive inputs</h3>
+          <p>Sliders and numeric fields with units and valid ranges.</p>
+        </div>
+        <div class="card">
+          <h3>Live prediction</h3>
+          <p>Backend model responds on every submit, with out-of-range warnings.</p>
+        </div>
+        <div class="card">
+          <h3>Sensitivity sweep</h3>
+          <p>See how NH4 responds when one variable changes and the rest are held.</p>
+        </div>
+        <div class="card">
+          <h3>Model diagnostics</h3>
+          <p>Parity, residual and importance plots with written interpretation.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="predict">
+      <h2>Process inputs and live prediction</h2>
+      <div class="split">
+        <form id="form" class="card">
+          <label class="field">Date and time (UTC)
+            <input type="datetime-local" id="datetime" required></label>
+          <div id="inputs"></div>
+          <div class="row">
+            <button class="btn" type="submit" id="go">Predict</button>
+            <button class="btn ghost" type="button" id="sample">Load sample</button>
+            <button class="btn ghost" type="button" id="reset">Reset to median</button>
+          </div>
+        </form>
+        <aside class="card result" aria-live="polite">
+          <span>Predicted T1_NH4</span>
+          <strong id="pred">--</strong>
+          <span>mg/L</span>
+          <p>Ridge baseline: <b id="base">--</b> mg/L</p>
+          <p id="diff" class="muted"></p>
+          <ul id="warnings"></ul>
+          <p class="error" id="error"></p>
+        </aside>
+      </div>
+    </section>
+
+    <section id="analysis">
+      <h2>Engineering analysis</h2>
+      <div class="metrics" id="metrics"></div>
+      <div class="split even">
+        <div class="card">
+          <h3>Parity plot: actual vs predicted</h3>
+          <div class="chart"><canvas id="scatter"></canvas></div>
+        </div>
+        <div class="card">
+          <h3>Residuals vs predicted</h3>
+          <div class="chart"><canvas id="resid"></canvas></div>
+        </div>
+      </div>
+      <div class="split even">
+        <div class="card">
+          <h3>Residual distribution</h3>
+          <div class="chart"><canvas id="hist"></canvas></div>
+        </div>
+        <div class="card">
+          <h3>Permutation importance</h3>
+          <div class="chart"><canvas id="importance"></canvas></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Sensitivity trend</h3>
+        <div class="row">
+          <label class="field inline">Vary <select id="sweepVar"></select></label>
+          <button class="btn" type="button" id="sweepGo">Run sweep</button>
+          <span class="muted">All other inputs stay at the values in the form above.</span>
+        </div>
+        <div class="chart"><canvas id="sweep"></canvas></div>
+        <p id="sweepText"></p>
+      </div>
+      <div class="card">
+        <h3>Interpretation</h3>
+        <div id="interp"></div>
+      </div>
+      <div class="card table">
+        <h3>Baseline vs final model</h3>
+        <table id="compare"></table>
+      </div>
+    </section>
+
+    <section id="batch">
+      <h2>Batch prediction</h2>
+      <div class="card">
+        <p>Upload a CSV with a <code>date</code> (or <code>datetime</code>) column and the nine sensor columns. Maximum
+          5 MB.</p>
+        <div class="row">
+          <input type="file" id="file" accept=".csv">
+          <button class="btn" type="button" id="upload">Predict file</button>
+          <button class="btn ghost" type="button" id="download" hidden>Download results</button>
+        </div>
+        <p id="batchMsg"></p>
+        <div class="table">
+          <table id="table"></table>
+        </div>
+      </div>
+    </section>
+
+    <section id="limits">
+      <h2>Limitations</h2>
+      <div class="card">
+        <p>The test split is random, so neighbouring timestamps appear in both training and test data and scores are
+          likely optimistic for future operation. Predictions outside the training ranges are extrapolations. This is a
+          student research tool and is not certified for plant control or legal compliance.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>Stage 3 ML application: Flask backend, scikit-learn model</footer>
+  <script src="{{ url_for('static', filename='chart.umd.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+
+</html>
